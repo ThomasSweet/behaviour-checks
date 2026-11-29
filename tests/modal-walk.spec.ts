@@ -137,7 +137,7 @@ test('an opener that opens nothing is reported', async ({ page }) => {
   await page.goto('/modal/fail-no-dialog.html')
   const findings = await walkModal(page.locator('#open'))
   expect(summary(findings), detail(findings)).toEqual(['modal-walk/no-dialog-opens failure  #open'])
-  expect(findings[0].what).toBe('Enter opened nothing that looks like a dialog, and a click opened nothing either')
+  expect(findings[0].what).toBe('Enter opened nothing the check recognises as a dialog, and a click opened nothing either. If a dialog did open, name it with the dialog option')
 })
 
 test('an opener that cannot take focus and opens nothing is not said to have been pressed', async ({ page }) => {
@@ -145,14 +145,14 @@ test('an opener that cannot take focus and opens nothing is not said to have bee
   await page.locator('.cover').evaluate((cover) => cover.remove())
   const findings = await walkModal(page.locator('#open-unfocusable'))
   expect(summary(findings), detail(findings)).toEqual(['modal-walk/no-dialog-opens failure  #open-unfocusable'])
-  expect(findings[0].what).toBe('the opener cannot take focus, and a click opened nothing either')
+  expect(findings[0].what).toBe('the opener cannot take focus, and a click opened nothing either. If a dialog did open, name it with the dialog option')
 })
 
 test('an opener Playwright cannot click is reported as that, not as a click that opened nothing', async ({ page }) => {
   await page.goto('/modal/fail-opener-covered.html')
   const focusable = await walkModal(page.locator('#open'))
   expect(summary(focusable), detail(focusable)).toEqual(['modal-walk/no-dialog-opens failure  #open'])
-  expect(focusable[0].what).toBe('Enter opened nothing that looks like a dialog, and Playwright could not click it')
+  expect(focusable[0].what).toBe('Enter opened nothing the check recognises as a dialog, and Playwright could not click it. If a dialog did open, name it with the dialog option')
   const unfocusable = await walkModal(page.locator('#open-unfocusable'))
   expect(summary(unfocusable), detail(unfocusable)).toEqual(['modal-walk/no-dialog-opens failure  #open-unfocusable'])
   expect(unfocusable[0].what).toBe('the opener cannot take focus, and Playwright could not click it')
@@ -326,4 +326,55 @@ test('timeout also limits the wait for Escape', async ({ page }) => {
   await page.goto('/modal/slow.html?close=1000')
   const findings = await walkModal(page.locator('#open'), { timeout: 100 })
   expect(summary(findings), detail(findings)).toEqual(['modal-walk/escape-does-not-close warning 2.1.2 #dialog'])
+})
+
+test('a dialog whose root has no size of its own is walked, and one that folds to no height counts as closed', async ({ page }) => {
+  await page.goto('/modal/pass-zero-size.html')
+  const wrapped = await walkModal(page.locator('#open'))
+  expect(wrapped, detail(wrapped)).toEqual([])
+  const folding = await walkModal(page.locator('#open-folding'))
+  expect(folding, detail(folding)).toEqual([])
+})
+
+test('tooltips that show with the dialog are not taken for it, and an Escape that only closes them is pressed again', async ({ page }) => {
+  await page.goto('/modal/pass-tooltips.html')
+  const findings = await walkModal(page.locator('#open'))
+  expect(findings, detail(findings)).toEqual([])
+})
+
+test('a modal with no dialog role is not said to open nothing, and the dialog option walks it', async ({ page }) => {
+  await page.goto('/modal/roleless.html')
+  const unnamed = await walkModal(page.locator('#open'))
+  expect(summary(unnamed), detail(unnamed)).toEqual(['modal-walk/no-dialog-opens failure  #open'])
+  expect(unnamed[0].what).toBe(
+    'Enter opened nothing the check recognises as a dialog, and a click opened nothing either. If a dialog did open, name it with the dialog option',
+  )
+
+  await page.goto('/modal/roleless.html')
+  const named = await walkModal(page.locator('#open'), { dialog: page.locator('.modal') })
+  expect(named, detail(named)).toEqual([])
+})
+
+test('a named dialog that never shows is reported as that, even when another dialog opens', async ({ page }) => {
+  await page.goto('/modal/fail-no-dialog.html')
+  const findings = await walkModal(page.locator('#open'), { dialog: page.locator('.modal') })
+  expect(summary(findings), detail(findings)).toEqual(['modal-walk/no-dialog-opens failure  #open'])
+  expect(findings[0].what).toBe('Enter did not show the element named in dialog, and a click did not show it either')
+
+  await page.goto('/modal/pass-aria.html')
+  const other = await walkModal(page.locator('#open'), { dialog: page.locator('.modal') })
+  expect(summary(other), detail(other)).toEqual(['modal-walk/no-dialog-opens failure  #open'])
+  expect(other[0].what).toBe('Enter did not show the element named in dialog, and Playwright could not click it')
+})
+
+test('an opener that matches nothing stops the walk with an error, not a wait without end', async ({ page }) => {
+  await page.goto('/modal/pass-aria.html')
+  await expect(walkModal(page.locator('#nowhere'))).rejects.toThrow("the opener matched no element after 5000ms: locator('#nowhere')")
+})
+
+test('close and returnTo that match nothing stop the walk with an error', async ({ page }) => {
+  await page.goto('/modal/fail-no-escape.html')
+  await expect(walkModal(page.locator('#open'), { close: page.locator('#nowhere') })).rejects.toThrow('close matched no element after 5000ms')
+  await page.goto('/modal/pass-aria.html')
+  await expect(walkModal(page.locator('#open'), { returnTo: page.locator('#nowhere') })).rejects.toThrow('returnTo matched no element after 5000ms')
 })

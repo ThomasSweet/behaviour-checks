@@ -43,6 +43,8 @@ test('toOpenADialogThatHoldsFocus passes a native dialog and fails a leaky one',
   await expect(page.locator('#open-script')).toOpenADialogThatHoldsFocus()
   await page.goto('/modal/fail-leaky.html')
   await expect(page.locator('#open')).not.toOpenADialogThatHoldsFocus()
+  await page.goto('/modal/roleless.html')
+  await expect(page.locator('#open')).toOpenADialogThatHoldsFocus({ dialog: page.locator('.modal') })
 })
 
 test('toHaveErrorsTiedToFields passes before a submit and fails the planted form', async ({ page }) => {

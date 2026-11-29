@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Modal walk: dialogs whose root has no size</title>
+    <style>
+      #wrapped {
+        position: relative;
+        z-index: 10;
+      }
+      .backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgb(0 0 0 / 0.3);
+      }
+      .panel {
+        position: fixed;
+        inset: 20%;
+        background: white;
+      }
+      #folding {
+        position: fixed;
+        top: 20%;
+        left: 20%;
+        width: 60%;
+        height: 50%;
+        overflow: hidden;
+        background: white;
+      }
+      #folding.is-folded {
+        height: 0;
+      }
+      .chat-panel {
+        position: fixed;
+        right: 1rem;
+        bottom: 1rem;
+        width: 12rem;
+        background: white;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="page">
+      <main>
+        <h1>Dialogs whose root has no size</h1>
+        <button id="open">Open the wrapped dialog</button>
+        <button id="open-folding">Open the folding dialog</button>
+        <a href="#after">A link after</a>
+      </main>
+    </div>
+    <div id="wrapped" role="dialog" aria-modal="true" aria-labelledby="wrapped-title" hidden>
+      <div class="backdrop"></div>
+      <div class="panel">
+        <h2 id="wrapped-title">Wrapped dialog</h2>
+        <button id="wrapped-ok">OK</button>
+        <button id="wrapped-close">Close</button>
+      </div>
+    </div>
+    <div id="folding" class="is-folded" role="dialog" aria-modal="true" aria-labelledby="folding-title" inert>
+      <h2 id="folding-title">Folding dialog</h2>
+      <button id="folding-ok">OK</button>
+      <button id="folding-close">Close</button>
+    </div>
+    <div id="chat" role="dialog" aria-label="Chat">
+      <div class="chat-panel">Ask us anything</div>
+    </div>
+    <script>
+      const page = document.getElementById('page')
+      const wrapped = document.getElementById('wrapped')
+      const folding = document.getElementById('folding')
+      const wire = (opener, show, hide, first) => {
+        const close = () => {
+          hide()
+          page.inert = false
+          opener.focus()
+        }
+        opener.addEventListener('click', () => {
+          show()
+          page.inert = true
+          first.focus()
+        })
+        return close
+      }
+      const closeWrapped = wire(
+        document.getElementById('open'),
+        () => (wrapped.hidden = false),
+        () => (wrapped.hidden = true),
+        document.getElementById('wrapped-ok'),
+      )
+      const closeFolding = wire(
+        document.getElementById('open-folding'),
+        () => {
+          folding.classList.remove('is-folded')
+          folding.inert = false
+        },
+        () => {
+          folding.classList.add('is-folded')
+          folding.inert = true
+        },
+        document.getElementById('folding-ok'),
+      )
+      wrapped.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') closeWrapped()
+      })
+      folding.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') closeFolding()
+      })
+    </script>
+  </body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Modal walk: a dialog with tooltips around it</title>
+    <style>
+      #dialog {
+        position: fixed;
+        inset: 20%;
+        background: white;
+      }
+      [popover] {
+        margin: 0;
+        inset: auto;
+        top: 1rem;
+        left: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="page">
+      <main>
+        <h1>A dialog with tooltips around it</h1>
+        <button id="open">Open the settings</button>
+        <a href="#after">A link after</a>
+      </main>
+    </div>
+    <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" hidden>
+      <h2 id="dialog-title">Settings</h2>
+      <button id="save" aria-describedby="save-tip">Save</button>
+      <button id="close">Close</button>
+    </div>
+    <div id="card" popover="manual">Change how the page looks</div>
+    <div id="save-tip" popover="manual" role="tooltip">Saves and keeps the dialog open</div>
+    <script>
+      const page = document.getElementById('page')
+      const dialog = document.getElementById('dialog')
+      const opener = document.getElementById('open')
+      const save = document.getElementById('save')
+      const tips = [document.getElementById('card'), document.getElementById('save-tip')]
+      const show = (tip) => tip.matches(':popover-open') || tip.showPopover()
+      opener.addEventListener('focus', () => show(tips[0]))
+      save.addEventListener('focus', () => show(tips[1]))
+      opener.addEventListener('click', () => {
+        dialog.hidden = false
+        page.inert = true
+        save.focus()
+      })
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return
+        const open = tips.filter((tip) => tip.matches(':popover-open'))
+        if (open.length) {
+          for (const tip of open) tip.hidePopover()
+          return
+        }
+        if (dialog.hidden) return
+        dialog.hidden = true
+        page.inert = false
+        opener.focus()
+      })
+    </script>
+  </body>
+</html>

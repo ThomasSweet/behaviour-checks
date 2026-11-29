@@ -4,6 +4,34 @@ Notable changes to `@accessible-by-default/checks`. Versions follow
 [Semantic Versioning](https://semver.org). While the version starts with 0,
 a minor release can change what a check reports.
 
+## 0.6.0 (2026-11-26)
+
+This release changes what the modal walk reports. If your tests assert exact
+findings, read this list before you upgrade.
+
+- A dialog whose own box has no size, such as a wrapper that holds only
+  fixed-position content, is now found and walked while something inside it
+  is shown. Before, a working modal got `modal-walk/no-dialog-opens`. A
+  dialog that clips its content and folds to no height counts as closed.
+- A tooltip, by `role="tooltip"` or `popover="hint"`, is no longer taken for
+  the dialog, and neither is a popover that showed when the opener took
+  focus. Before, a correct modal could get false failures about focus that
+  never left it.
+- A new `dialog` option names the dialog, for a modal with no dialog role.
+  Without it, `modal-walk/no-dialog-opens` now says that nothing the check
+  recognises opened, and points to the option.
+- When the first Escape leaves the dialog open, the walk presses Escape once
+  more, because the first may only close a tooltip or a menu inside it.
+  Before, it warned `modal-walk/escape-does-not-close` and stopped, so a
+  fault in focus return was missed. Such a modal can now get
+  `modal-walk/focus-does-not-return`. A dialog that Escape never closes takes
+  one more `timeout` to get its warning.
+- `walkModal` and `toOpenADialogThatHoldsFocus` throw an error when the
+  opener, `close` or `returnTo` matches no element within 5 seconds. Before,
+  they waited without end.
+- Tested with Playwright 1.65.1, whose Firefox starts on macOS 27. The engine
+  notes keep the setting for 1.64.
+
 ## 0.5.0 (2026-11-03)
 
 This release changes what the checks report. If your tests assert exact
