@@ -4,7 +4,7 @@ Notable changes to `@accessible-by-default/checks`. Versions follow
 [Semantic Versioning](https://semver.org). While the version starts with 0,
 a minor release can change what a check reports.
 
-## 0.6.0 (2026-11-26)
+## 0.6.0 (2026-11-29)
 
 This release changes what the modal walk reports. If your tests assert exact
 findings, read this list before you upgrade.
