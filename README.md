@@ -83,8 +83,8 @@ npx playwright test
 ```
 
 On macOS 27 with Playwright 1.64, Firefox fails here with "Could not find
-profile folder". The [engine notes](#engine-notes) have the setting that fixes
-it.
+profile folder". Playwright 1.65 fixes it, and the
+[engine notes](#engine-notes) have a setting for 1.64.
 
 A failing test lists its findings in the terminal. A passing test can still
 carry warnings, and the terminal does not show those. To read them, write the
@@ -103,7 +103,7 @@ in, so [Use](#use) shows how to open a dialog and submit a form first.
 
 ### Playwright and Node
 
-It is tested with `@playwright/test` 1.64.1 and supports 1.64 or later. Node
+It is tested with `@playwright/test` 1.65.1 and supports 1.64 or later. Node
 20.19 and 22.12 are the first releases that can `require()` an ES module,
 which a test file compiled to CommonJS does. Node 20 itself is past its end
 of life. Every pull request installs the packed package in a new project, on
@@ -194,9 +194,9 @@ ends each finding it lists with its code, in a failure message or an
 
 ### Versions
 
-While the version starts with 0, a minor release, such as 0.6.0, can change
+While the version starts with 0, a minor release, such as 0.7.0, can change
 what a check reports: a new code, a check that finds more, or a code with a
-different severity or criteria. A patch release, such as 0.5.1, changes none
+different severity or criteria. A patch release, such as 0.6.1, changes none
 of that, except to remove a finding that was wrong. `what` can change in any
 release. If your tests assert exact findings, pin an exact version.
 
@@ -301,19 +301,33 @@ in the top frame's document, outside shadow roots.
 
 ## A dialog holds focus and gives it back
 
-`toOpenADialogThatHoldsFocus({ close, returnTo, presses, timeout })`,
+`toOpenADialogThatHoldsFocus({ dialog, close, returnTo, presses, timeout })`,
 `walkModal(opener, options)`
 
 **What it does.** It focuses the opener and presses Enter, falling back to a
-click and reporting that. It finds the dialog: the opener's named target,
-else a modal `<dialog>` that was not open before, else a dialog or popover
-that appeared. It checks that focus moved in. It presses Tab, then
-Shift+Tab: as many times as the dialog has stops, counted through shadow
-roots, plus two, at least 3 and at most 100, or `presses`. Then it presses
-Escape and checks that focus came back to the opener, or to `returnTo`. It
-gives the dialog up to `timeout` milliseconds, 1000 by default, to open, to
-take focus, to close and to give focus back. A dialog slower than that gets
-the result a broken one would, so raise it for slow dialogs.
+click and reporting that. It finds the dialog: the element named in
+`dialog`, else the opener's named target, else a modal `<dialog>` that was
+not open before, else a dialog or popover that appeared. A tooltip, by
+`role="tooltip"` or `popover="hint"`, is never taken for the dialog, and
+neither is anything already shown once the opener has focus. It checks that
+focus moved in. It presses Tab, then Shift+Tab: as many times as the dialog
+has stops, counted through shadow roots, plus two, at least 3 and at most
+100, or `presses`. Then it presses Escape, and once more if the dialog is
+still open, because the first Escape may only close a tooltip or a menu
+inside it. It checks that focus came back to the opener, or to `returnTo`.
+It gives the dialog up to `timeout` milliseconds, 1000 by default, to open,
+to take focus, to close and to give focus back. A dialog slower than that
+gets the result a broken one would, so raise it for slow dialogs.
+
+A dialog is open while it is visible and has a size. When its own box has
+no size, as a wrapper that holds only fixed-position content often does, it
+is open while something inside it is visible and has a size, unless it
+clips its content: a dialog folded to no height is closed. A modal with no
+dialog role, such as a `div` with a class, is not recognised, so name it in
+`dialog`. That locator is looked up again after each press, so the element
+may be added to the page only when it opens. The opener, `close` and
+`returnTo` must each match an element within 5 seconds, or the walk throws
+an error.
 
 Focus may leave the page for the browser's own toolbar, as a native modal
 `<dialog>` allows, as long as it comes back into the dialog within 20
@@ -343,10 +357,10 @@ focus is the page's failure.
 | `modal-walk/focus-does-not-return` | failure | 2.4.3 | Focus did not return to the opener, or to `returnTo`, when the dialog closed |
 | `modal-walk/enter-does-not-open` | failure | 2.1.1 | Enter on the opener opened nothing, a click did |
 | `modal-walk/opener-cannot-take-focus` | failure | 2.1.1 | The opener cannot take focus; a click opened the dialog |
-| `modal-walk/no-dialog-opens` | failure | none | No dialog appeared: Enter and a click opened nothing, the opener could not take focus, or Playwright could not click it |
+| `modal-walk/no-dialog-opens` | failure | none | Nothing the check recognises as a dialog appeared, or the element named in `dialog` did not show: Enter and a click opened nothing, the opener could not take focus, or Playwright could not click it |
 | `modal-walk/blank-stop-behind-dialog` | warning | none | An inert element behind the dialog took focus and lost it at once: a browser bug the page cannot fix, but a keyboard user still lands there |
 | `modal-walk/focus-stays-off-page` | warning | 2.4.3 | Focus left the page and 20 presses did not bring it back into the dialog |
-| `modal-walk/escape-does-not-close` | warning | 2.1.2 | Escape does not close it; pass `close` to finish the walk with a close control |
+| `modal-walk/escape-does-not-close` | warning | 2.1.2 | Escape, pressed twice, does not close it; pass `close` to finish the walk with a close control |
 | `modal-walk/close-control-does-not-close` | failure | 2.1.2 | Neither Escape nor the `close` control closes it |
 
 A dialog is modal when it was opened with `showModal()` or has
@@ -424,7 +438,8 @@ fail a test, so a flat form with untied errors can pass unless you use
 
 Measured on 27 and 28 October 2026 on macOS with Playwright 1.64.1, which runs
 Chromium 156, Firefox 157 and WebKit 27.2. The fixture tests give the same
-findings on Ubuntu, in this repository's CI. Playwright's WebKit is not Safari,
+findings on Ubuntu, in this repository's CI, and on 26 November 2026 with
+Playwright 1.65.1, which runs Chromium 159, Firefox 159 and WebKit 27.2. Playwright's WebKit is not Safari,
 and its Firefox has no browser toolbar, so none of this is a claim about a
 browser someone uses.
 
@@ -433,10 +448,10 @@ browser someone uses.
   `~/Library/Application Support/Firefox` and this Firefox reads that folder
   at startup
   ([microsoft/playwright#42768](https://github.com/microsoft/playwright/issues/42768)).
-  Chromium, WebKit and Linux are not affected. Playwright 1.65, not out yet,
-  is expected to bundle a Firefox without the problem. Until then, give
-  Firefox its own home folder in `playwright.config.ts`. This was tested on
-  1 November 2026:
+  Chromium, WebKit and Linux are not affected. Playwright 1.65 fixes it:
+  its Firefox 159 started without help on macOS 27.2 on 26 November 2026.
+  On 1.64, update Playwright, or give Firefox its own home folder in
+  `playwright.config.ts`, as tested on 1 November 2026:
 
   ```ts
   import { mkdirSync } from 'node:fs'
@@ -519,11 +534,11 @@ browser someone uses.
   `expanded: false` where Chromium reports expanded. For a plain
   `<details>`, whose role is group, `ariaSnapshot()` shows no state. This
   package reads the native state instead.
-- **Playwright 1.65** (not out yet) hides inert content and the page behind a
-  modal `<dialog>` from role queries, and makes clicks wait on inert
-  elements. These checks press keys and read the DOM, which 1.65 does not
-  gate. They click only as a fallback; 1.65 makes that click wait on an
-  inert element, which 1.64 could not hit either.
+- **Playwright 1.65** hides inert content and the page behind a modal
+  `<dialog>` from role queries, and makes clicks wait on inert elements.
+  These checks press keys and read the DOM, which 1.65 does not gate. They
+  click only as a fallback; 1.65 makes that click wait on an inert element,
+  which 1.64 could not hit either.
 
 ## Why only these three
 

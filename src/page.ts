@@ -38,6 +38,15 @@ export async function rootsOf(page: Page, within: Locator | undefined, timeout =
   return within.elementHandles()
 }
 
+export async function handleOf(locator: Locator, name: string, timeout = 5000) {
+  try {
+    await locator.first().waitFor({ state: 'attached', timeout })
+  } catch {
+    throw new Error(`${name} matched no element after ${timeout}ms: ${locator}`)
+  }
+  return locator.elementHandle()
+}
+
 export const pressTimeout = 1000
 
 export async function wait(until: () => Promise<boolean>, timeout = pressTimeout) {

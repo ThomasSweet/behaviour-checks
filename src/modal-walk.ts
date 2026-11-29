@@ -1,10 +1,11 @@
 import type { ElementHandle, JSHandle, Locator } from '@playwright/test'
 
 import { defined } from './codes.js'
-import { animationsSettled, contextOf, describe, focusOn, focusSettled, frameOf, isActiveInPage, pressTimeout, tabKey, wait } from './page.js'
+import { animationsSettled, contextOf, describe, focusOn, focusSettled, frameOf, handleOf, isActiveInPage, pressTimeout, tabKey, wait } from './page.js'
 import type { CodeOf, Finding } from './types.js'
 
 export interface ModalWalkOptions {
+  dialog?: Locator
   close?: Locator
   returnTo?: Locator
   presses?: number
@@ -20,24 +21,35 @@ interface Recorder {
   stop: () => void
 }
 
-const dialogs = 'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [popover]'
+const dialogs = 'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [popover]:not([popover="hint"], [role="tooltip"])'
 
 const awayLimit = 20
 
 const runLimit = 100
 
 function shownDialogs(selector: string) {
-  const shown = (node: Element) =>
+  const painted = (node: Element) =>
     node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
     [...node.getClientRects()].some((box) => box.width > 0 && box.height > 0)
+  const shown = (node: Element) =>
+    painted(node) ||
+    (node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      getComputedStyle(node).overflow === 'visible' &&
+      [...node.querySelectorAll('*'), ...(node.shadowRoot?.querySelectorAll('*') ?? [])].some(painted))
   return [...document.querySelectorAll(selector)].filter(shown)
 }
 
-function findDialog({ opener, before, selector }: { opener: Element; before: Element[]; selector: string }) {
-  const shown = (node: Element | null | undefined): node is Element =>
-    !!node &&
+function findDialog({ opener, before, selector, given }: { opener: Element; before: Element[]; selector: string; given: Element[] | null }) {
+  const painted = (node: Element) =>
     node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
     [...node.getClientRects()].some((box) => box.width > 0 && box.height > 0)
+  const shown = (node: Element | null | undefined): node is Element =>
+    !!node &&
+    (painted(node) ||
+      (node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+        getComputedStyle(node).overflow === 'visible' &&
+        [...node.querySelectorAll('*'), ...(node.shadowRoot?.querySelectorAll('*') ?? [])].some(painted)))
+  if (given) return given.find(shown) ?? null
   const root = opener.getRootNode() as Document | ShadowRoot
   const byId = (id: string) => (id ? (root.getElementById(id) ?? document.getElementById(id)) : null)
   const button = opener as HTMLButtonElement & { commandForElement?: Element | null }
@@ -104,10 +116,15 @@ function startRecorder(dialog: Element) {
 }
 
 function placeOf(dialog: Element, recorder?: Recorder | null | void): Place {
+  const painted = (node: Element) =>
+    node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+    [...node.getClientRects()].some((box) => box.width > 0 && box.height > 0)
   const open =
     dialog.isConnected &&
-    dialog.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-    [...dialog.getClientRects()].some((box) => box.width > 0 && box.height > 0)
+    (painted(dialog) ||
+      (dialog.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+        getComputedStyle(dialog).overflow === 'visible' &&
+        [...dialog.querySelectorAll('*'), ...(dialog.shadowRoot?.querySelectorAll('*') ?? [])].some(painted)))
   if (!open) return 'closed'
   const parentOf = (node: Node): Node | null =>
     (node instanceof Element ? node.assignedSlot : null) ?? node.parentNode ?? (node instanceof ShadowRoot ? node.host : null)
@@ -166,7 +183,7 @@ export async function walkModal(opener: Locator, options: ModalWalkOptions = {})
     findings.push({ check: 'modal-walk', code, ...defined(code, wcag), element: await describe(handle), what, context })
   }
 
-  const openerHandle = await opener.elementHandle()
+  const openerHandle = await handleOf(opener, 'the opener')
   if (!openerHandle) return findings
   const frame = await frameOf(page, openerHandle)
 
@@ -187,9 +204,11 @@ export async function walkModal(opener: Locator, options: ModalWalkOptions = {})
       }),
     )
 
+  const focusable = await focusOn(openerHandle)
   const before = await frame.evaluateHandle(shownDialogs, dialogs)
   const locateDialog = async () => {
-    const found: JSHandle = await frame.evaluateHandle(findDialog, { opener: openerHandle as ElementHandle<Element>, before, selector: dialogs })
+    const given = options.dialog ? ((await options.dialog.elementHandles()) as ElementHandle<Element>[]) : null
+    const found: JSHandle = await frame.evaluateHandle(findDialog, { opener: openerHandle as ElementHandle<Element>, before, selector: dialogs, given })
     return found.asElement()
   }
   const dialogOpens = async (): Promise<ElementHandle | null> => {
@@ -202,7 +221,6 @@ export async function walkModal(opener: Locator, options: ModalWalkOptions = {})
     return found
   }
 
-  const focusable = await focusOn(openerHandle)
   let dialog: ElementHandle | null = null
   if (focusable) {
     await page.keyboard.press('Enter')
@@ -215,8 +233,14 @@ export async function walkModal(opener: Locator, options: ModalWalkOptions = {})
     )
     dialog = await dialogOpens()
     if (!dialog) {
-      const tried = focusable ? 'Enter opened nothing that looks like a dialog' : 'the opener cannot take focus'
-      await report(openerHandle, 'modal-walk/no-dialog-opens', `${tried}, and ${clicked ? 'a click opened nothing either' : 'Playwright could not click it'}`)
+      const tried = !focusable
+        ? 'the opener cannot take focus'
+        : options.dialog
+          ? 'Enter did not show the element named in dialog'
+          : 'Enter opened nothing the check recognises as a dialog'
+      const click = !clicked ? 'Playwright could not click it' : options.dialog ? 'a click did not show it either' : 'a click opened nothing either'
+      const hint = !options.dialog && (focusable || clicked) ? '. If a dialog did open, name it with the dialog option' : ''
+      await report(openerHandle, 'modal-walk/no-dialog-opens', `${tried}, and ${click}${hint}`)
       return findings
     }
     if (focusable) await report(openerHandle, 'modal-walk/enter-does-not-open', 'Enter on the opener opened nothing, a click did')
@@ -304,15 +328,20 @@ export async function walkModal(opener: Locator, options: ModalWalkOptions = {})
   await recorder.dispose()
   if (!stillOpen) return findings
 
-  if ((await dialog.evaluate(placeOf)) !== 'inside') await dialog.evaluate(focusFirst)
   const closes = async () => {
     await animationsSettled(frame)
     return wait(async () => (await dialog.evaluate(placeOf)) === 'closed', timeout)
   }
-  await page.keyboard.press('Escape')
-  if (!(await closes())) {
-    await report(dialog, 'modal-walk/escape-does-not-close', 'Escape does not close it. If no control inside closes it either, focus is trapped')
-    const close = options.close ? await options.close.elementHandle() : null
+  const escapeCloses = async () => {
+    const place = await dialog.evaluate(placeOf)
+    if (place === 'closed') return true
+    if (place !== 'inside') await dialog.evaluate(focusFirst)
+    await page.keyboard.press('Escape')
+    return closes()
+  }
+  if (!(await escapeCloses()) && !(await escapeCloses())) {
+    await report(dialog, 'modal-walk/escape-does-not-close', 'Escape, pressed twice, does not close it. If no control inside closes it either, focus is trapped')
+    const close = options.close ? await handleOf(options.close, 'close') : null
     if (!close) return findings
     if (await focusOn(close)) await page.keyboard.press('Enter')
     if (!(await closes())) {
@@ -321,7 +350,7 @@ export async function walkModal(opener: Locator, options: ModalWalkOptions = {})
     }
   }
 
-  const expected = options.returnTo ? await options.returnTo.elementHandle() : openerHandle
+  const expected = options.returnTo ? await handleOf(options.returnTo, 'returnTo') : openerHandle
   const returned = await wait(async () => (await expected?.evaluate(isActiveInPage)) ?? false, timeout)
   if (!returned) {
     await report(

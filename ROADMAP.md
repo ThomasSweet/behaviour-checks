@@ -21,35 +21,25 @@ The state comparison and the modal walk produced the false results. The error
 check produced none, but it presses nothing.
 
 Done since: 0.4.1 skips toggles that are not rendered, and 0.5.0 waits for
-widgets that react late, the two largest causes.
+widgets that react late, the two largest causes. 0.6.0 finds dialogs whose
+root has no size, ignores tooltips, presses Escape a second time and takes a
+`dialog` option for modals with no dialog role.
 
 ## Now: stop false results
 
 Unless marked, each item was reproduced on the published 0.4.0 with a minimal
 page, in Chromium, Firefox and WebKit, on 1 November 2026.
 
-1. **Dialog detection.**
-   - A working modal whose `role="dialog"` root has no size gets
-     `modal-walk/no-dialog-opens`.
-   - An open tooltip popover can be taken for the dialog, which gives false
-     failures on a correct modal.
-   - A modal with no dialog role is reported as "opened nothing", which is
-     false. Add a `dialog` option to point at one, and reword the finding to
-     say nothing the check recognises opened.
-2. **One Escape only.** When the first Escape dismisses a tooltip and the
-   second closes the modal, the walk stops at its warning and never reaches
-   focus return, so a real fault can be missed.
-3. **Restore.** A menu that closes only on Escape from inside it stays open
+1. **Restore.** A menu that closes only on Escape from inside it stays open
    after the sweep: the second press moves focus to the opener, so restore's
    Escape misses the menu. On a page of 3 menus, all 3 stayed open and no
    finding said so. Later widgets are then tested behind them.
-4. **`not-a-tab-stop` wording.** It says "the keyboard cannot reach it" and
+2. **`not-a-tab-stop` wording.** It says "the keyboard cannot reach it" and
    cites 2.1.1 even when arrow keys do reach it, in a header with no role that
    announces this. Say what was measured.
-5. **Smaller.**
+3. **Smaller.**
    - A truthful partial collapse, such as a code block going from 150px to
      500px, reports a contradiction.
-   - `walkModal` waits with no limit on a locator that matches nothing.
    - The default error selector finds no `.invalid-feedback` message. The
      `errors` option does. Decide whether to widen the default or document it.
    - Not reproduced here, seen on real pages only: one warning changed between

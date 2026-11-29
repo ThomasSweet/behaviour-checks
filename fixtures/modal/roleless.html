@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Modal walk: a modal with no dialog role</title>
+    <style>
+      .modal {
+        position: fixed;
+        inset: 20%;
+        background: white;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>A modal with no dialog role</h1>
+      <button id="open">Open the modal</button>
+      <a href="#after">A link after</a>
+    </main>
+    <script>
+      const opener = document.getElementById('open')
+      let modal = null
+      opener.addEventListener('click', () => {
+        if (modal) return
+        modal = document.createElement('div')
+        modal.className = 'modal'
+        modal.innerHTML = '<h2>Modal</h2><button id="one">One</button><button id="close">Close</button>'
+        document.body.append(modal)
+        const buttons = [...modal.querySelectorAll('button')]
+        buttons[0].focus()
+        modal.addEventListener('keydown', (event) => {
+          if (event.key === 'Tab') {
+            event.preventDefault()
+            const at = buttons.indexOf(document.activeElement)
+            buttons[(at + (event.shiftKey ? buttons.length - 1 : 1)) % buttons.length].focus()
+          }
+          if (event.key === 'Escape') {
+            modal.remove()
+            modal = null
+            opener.focus()
+          }
+        })
+      })
+    </script>
+  </body>
+</html>
